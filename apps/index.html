@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<!-- * lone wolf, quiet teeth | Matt Livingston -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Apps · ManicZone Lab</title>
+  <meta name="description" content="Small, private, free apps by Matt Livingston: Newleaf, a recovery companion, and 24 Meeting Tracker.">
+  <link rel="canonical" href="https://lab.maniczone.com/apps/">
+  <meta name="theme-color" content="#f6f4ee" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#12141f" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Apps · ManicZone Lab">
+  <meta property="og:description" content="Small, private, free apps. No accounts, no ads.">
+  <meta property="og:url" content="https://lab.maniczone.com/apps/">
+
+  <style>
+    /* ---------- tokens ---------- */
+    :root {
+      --bg: #f6f4ee;
+      --surface: #fffdf8;
+      --ink: #1c1d24;
+      --muted: #6b6a66;
+      --line: #e4e0d6;
+      --focus: #3d6b4f;
+      --radius: 18px;
+      --serif: "Iowan Old Style", "Charter", "Palatino Linotype", Georgia, serif;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #12141f;
+        --surface: #1a1d2b;
+        --ink: #ecebe6;
+        --muted: #9a9aa3;
+        --line: #2a2e40;
+        --focus: #9cc5a8;
+              }
+    }
+
+    /* ---------- base ---------- */
+    *, *::before, *::after { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      color: var(--ink);
+      font: 400 1rem/1.6 var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 6px; }
+
+    .wrap {
+      width: 100%;
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 0 clamp(1.25rem, 5vw, 2rem);
+    }
+
+    /* ---------- header ---------- */
+    header { padding: clamp(3.5rem, 12vh, 7rem) 0 2.5rem; }
+    .eyebrow {
+      margin: 0 0 .75rem;
+      font-size: .78rem;
+      letter-spacing: .14em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    h1 {
+      margin: 0;
+      font: 400 clamp(2.25rem, 7vw, 3.25rem)/1.1 var(--serif);
+      letter-spacing: -.01em;
+    }
+    .lede {
+      margin: 1rem 0 0;
+      max-width: 36rem;
+      color: var(--muted);
+      text-wrap: pretty;
+      font-size: 1.075rem;
+    }
+
+    /* ---------- app list ---------- */
+    main { flex: 1; padding-bottom: 4rem; }
+    .apps {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 1rem;
+    }
+    .app {
+      position: relative;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      align-items: center;
+      gap: 1.25rem;
+      padding: 1.25rem 1.5rem 1.25rem 1.25rem;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      transition: border-color .2s ease, transform .2s ease, box-shadow .2s ease;
+    }
+    .app:hover {
+      border-color: color-mix(in srgb, var(--ink) 22%, var(--line));
+      transform: translateY(-2px);
+      box-shadow: 0 10px 30px -18px rgb(0 0 0 / .35);
+    }
+    .app:focus-within { border-color: var(--focus); }
+
+    .icon {
+      width: 64px;
+      height: 64px;
+      border-radius: 15px;
+      flex-shrink: 0;
+      display: block;
+      box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent);
+    }
+
+    .app h2 {
+      margin: 0;
+      font: 500 1.3rem/1.25 var(--serif);
+    }
+    /* whole card is the click target; text stays selectable via the stretched link */
+    .app h2 a { text-decoration: none; }
+    .app h2 a::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius); }
+    .app h2 a:focus-visible { outline: none; }
+
+    .app p { margin: .3rem 0 0; color: var(--muted); font-size: .95rem; }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .4rem;
+      margin: .7rem 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .meta li {
+      font-size: .72rem;
+      letter-spacing: .04em;
+      padding: .2rem .55rem;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+    }
+    .host { font-size: .8rem; color: var(--muted); opacity: .8; }
+
+    .arrow {
+      width: 20px;
+      height: 20px;
+      color: var(--muted);
+      transition: transform .2s ease, color .2s ease;
+    }
+    .app:hover .arrow { transform: translateX(3px); color: var(--ink); }
+
+    /* ---------- footer ---------- */
+    footer {
+      padding: 2rem 0 calc(2.5rem + env(safe-area-inset-bottom));
+      border-top: 1px solid var(--line);
+      font-size: .85rem;
+      color: var(--muted);
+    }
+    footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 1.5rem; }
+    footer a { text-decoration: none; border-bottom: 1px solid var(--line); }
+    footer a:hover { color: var(--ink); border-color: currentColor; }
+
+    /* ---------- small screens ---------- */
+    @media (max-width: 520px) {
+      .app { grid-template-columns: auto 1fr; align-items: start; padding: 1.1rem; gap: 1rem; }
+      .icon { width: 52px; height: 52px; border-radius: 12px; }
+      .arrow { display: none; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; }
+      .app:hover { transform: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="wrap">
+      <p class="eyebrow">ManicZone Lab</p>
+      <h1>Apps</h1>
+      <p class="lede">Small, private tools that run on your device. Free, no accounts, no ads.</p>
+    </div>
+  </header>
+
+  <main>
+    <div class="wrap">
+      <ul class="apps">
+
+        <!-- Newleaf -->
+        <li class="app">
+          <img class="icon" src="img/newleaf-128.png" width="64" height="64" alt="">
+          <div>
+            <h2><a href="https://newleafapp.org/">Newleaf</a></h2>
+            <p>A free, private recovery companion: sobriety tracker, daily reflections, prayers, journal, and Twelve Step work.</p>
+            <ul class="meta" aria-label="Details">
+              <li>Recovery</li>
+              <li>No account</li>
+              <li>Private 🔒</li>
+            </ul>
+          </div>
+          <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M7 17 17 7M9 7h8v8"/>
+          </svg>
+        </li>
+
+        <!-- 24 Meeting Tracker -->
+        <li class="app">
+          <img class="icon" src="img/24-meetings-128.png" width="64" height="64" alt="">
+          <div>
+            <h2><a href="/apps/24/meetings/">24 Meeting Tracker</a></h2>
+            <p>A tool for residents of the Dallas 24 Hour Club: today's meeting schedule, Phase One and Phase Two attendance tracking, and one-tap calendar reminders.</p>
+            <ul class="meta" aria-label="Details">
+              <li>Works offline</li>
+              <li>Installable</li>
+              <li>Light &amp; dark</li>
+            </ul>
+          </div>
+          <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14M13 6l6 6-6 6"/>
+          </svg>
+        </li>
+
+      </ul>
+    </div>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>Built in Dallas by Matt Livingston</span>
+      <span><a href="https://maniczone.com/">ManicZone</a> · <a href="https://manicwebmaster.com/">ManicWebmaster</a></span>
+    </div>
+  </footer>
+
+</body>
+</html>
