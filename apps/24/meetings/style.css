@@ -124,7 +124,7 @@ button:disabled{opacity:.45}
 .primary:active,a.button:active,.actions button:active,.day-nav button:active,.attend-button:active{transform:translateY(1px)}
 
 /* ---------- Phase bar + tabs ---------- */
-.phase-bar{color:var(--text);margin-bottom:16px;flex-wrap:wrap}
+.phase-bar{color:var(--text);margin-bottom:16px;gap:8px}
 .phase-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
 .share-control{position:relative;display:flex}
 #share-confirmation{position:absolute;inset-block-end:calc(100% + 8px);inset-inline-start:50%;transform:translateX(-50%);margin:0;white-space:nowrap;pointer-events:none;z-index:2}
@@ -134,8 +134,10 @@ button:disabled{opacity:.45}
 #show-share-qr{display:grid;place-items:center;width:44px;padding:0}
 #show-share-qr svg{width:19px;height:19px}
 #phase-indicator{display:inline-flex;align-items:center;gap:8px}
-#phase-indicator:before{content:'';width:8px;height:8px;border-radius:50%;background:var(--violet);box-shadow:0 0 0 3px var(--violet-soft)}
-.phase-bar button{min-height:40px}
+#phase-indicator:before{content:'';flex:none;width:8px;height:8px;border-radius:50%;background:var(--violet);box-shadow:0 0 0 3px var(--violet-soft)}
+.phase-bar button{min-height:var(--h-ctl);white-space:nowrap}
+#change-phase{display:inline-flex;align-items:center;gap:7px;padding-inline:11px;border-color:var(--violet-line)}
+#change-phase svg{flex:none;color:var(--text-2)}
 .tabs{border-bottom:1px solid var(--line)}
 .tabs button{color:var(--text-2);border-radius:var(--r-ctl)}
 .tabs button[aria-current]{background:var(--violet);color:#fff}

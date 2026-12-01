@@ -1,6 +1,6 @@
 // Keep the cache version in sync with the release version in the footer.
 // HTML, CSS, JS, and manifest edits are also checked when the app opens online.
-const VERSION='1.4.1';
+const VERSION='1.4.2';
 const PREFIX='24-cyan-violet-'+encodeURIComponent(self.registration.scope)+'-';
 const CACHE=PREFIX+VERSION;
 const CORE=['./','./index.html','./style.css','./app.js','./schedule.js','./storage.js','./manifest.webmanifest'];

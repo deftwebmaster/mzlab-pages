@@ -1,247 +1,245 @@
-<!DOCTYPE html>
+<!doctype html>
 <!-- * lone wolf, quiet teeth | Matt Livingston -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Apps · ManicZone Lab</title>
   <meta name="description" content="Small, private, free apps by Matt Livingston: Newleaf, a recovery companion, and 24 Meeting Tracker.">
   <link rel="canonical" href="https://lab.maniczone.com/apps/">
-  <meta name="theme-color" content="#f6f4ee" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#12141f" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#0e1014" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f2f4f2" media="(prefers-color-scheme: light)">
   <meta name="color-scheme" content="light dark">
-
   <meta property="og:type" content="website">
   <meta property="og:title" content="Apps · ManicZone Lab">
   <meta property="og:description" content="Small, private, free apps. No accounts, no ads.">
   <meta property="og:url" content="https://lab.maniczone.com/apps/">
-
   <style>
-    /* ---------- tokens ---------- */
     :root {
-      --bg: #f6f4ee;
-      --surface: #fffdf8;
-      --ink: #1c1d24;
-      --muted: #6b6a66;
-      --line: #e4e0d6;
-      --focus: #3d6b4f;
-      --radius: 18px;
-      --serif: "Iowan Old Style", "Charter", "Palatino Linotype", Georgia, serif;
-      --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-
+      color-scheme: light dark;
+      --bg: #f2f4f2;
+      --surface: #fcfdfc;
+      --text: #17211f;
+      --muted: #50615d;
+      --line: #d0d9d4;
+      --focus: #236e65;
+      --green: #27664e;
+      --green-wash: #e6f1e9;
+      --blue: #255e78;
+      --blue-wash: #e6eff5;
+      --hero-wash: #d9eae4;
+      --shadow: rgb(30 54 44 / 7%);
+      font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
     }
+
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #12141f;
-        --surface: #1a1d2b;
-        --ink: #ecebe6;
-        --muted: #9a9aa3;
-        --line: #2a2e40;
-        --focus: #9cc5a8;
-              }
+        --bg: #0e1014;
+        --surface: #171a20;
+        --text: #f2f5f3;
+        --muted: #abb8b4;
+        --line: #30383b;
+        --focus: #91e6cc;
+        --green: #a6ddbb;
+        --green-wash: #1b3027;
+        --blue: #a2d8ef;
+        --blue-wash: #1a2d38;
+        --hero-wash: #182e2d;
+        --shadow: rgb(0 0 0 / 24%);
+      }
     }
 
-    /* ---------- base ---------- */
     *, *::before, *::after { box-sizing: border-box; }
-    html { -webkit-text-size-adjust: 100%; }
     body {
       margin: 0;
       min-height: 100vh;
-      min-height: 100dvh;
+      min-height: 100svh;
       display: flex;
       flex-direction: column;
       background: var(--bg);
-      color: var(--ink);
-      font: 400 1rem/1.6 var(--sans);
-      -webkit-font-smoothing: antialiased;
+      color: var(--text);
+      font-size: 1rem;
+      line-height: 1.55;
     }
+
     a { color: inherit; }
-    :focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; border-radius: 6px; }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+    .wrap { width: min(100% - 2 * clamp(1.125rem, 4vw, 3rem), 64rem); margin-inline: auto; }
 
-    .wrap {
-      width: 100%;
-      max-width: 760px;
-      margin: 0 auto;
-      padding: 0 clamp(1.25rem, 5vw, 2rem);
+    .intro {
+      border-bottom: 1px solid var(--line);
+      background:
+        radial-gradient(ellipse at 82% 10%, var(--hero-wash), transparent 64%),
+        var(--bg);
     }
-
-    /* ---------- header ---------- */
-    header { padding: clamp(3.5rem, 12vh, 7rem) 0 2.5rem; }
-    .eyebrow {
-      margin: 0 0 .75rem;
-      font-size: .78rem;
-      letter-spacing: .14em;
-      text-transform: uppercase;
+    .intro .wrap { padding-block: clamp(3rem, 9vw, 6.25rem) clamp(2.75rem, 7vw, 4.75rem); }
+    .wordmark {
+      display: flex;
+      align-items: center;
+      gap: .7rem;
+      margin: 0 0 clamp(1.25rem, 3vw, 2rem);
       color: var(--muted);
+      font-size: .75rem;
+      font-weight: 750;
+      letter-spacing: .16em;
+      text-transform: uppercase;
     }
+    .wordmark img { width: 2rem; height: 2rem; }
     h1 {
       margin: 0;
-      font: 400 clamp(2.25rem, 7vw, 3.25rem)/1.1 var(--serif);
-      letter-spacing: -.01em;
+      font-size: clamp(4rem, 11vw, 7.75rem);
+      line-height: .88;
+      font-weight: 800;
+      letter-spacing: -.085em;
     }
     .lede {
-      margin: 1rem 0 0;
-      max-width: 36rem;
+      max-width: 29rem;
+      margin: 1.3rem 0 0;
       color: var(--muted);
+      font-size: clamp(1.02rem, 2.3vw, 1.25rem);
       text-wrap: pretty;
-      font-size: 1.075rem;
     }
 
-    /* ---------- app list ---------- */
-    main { flex: 1; padding-bottom: 4rem; }
+    main { flex: 1; padding-block: clamp(1.4rem, 5vw, 3.25rem) clamp(2.25rem, 7vw, 5rem); }
     .apps {
-      list-style: none;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: clamp(.8rem, 2vw, 1.25rem);
       margin: 0;
       padding: 0;
-      display: grid;
-      gap: 1rem;
+      list-style: none;
     }
     .app {
+      --accent: var(--green);
+      --wash: var(--green-wash);
+      min-width: 0;
+      display: flex;
+    }
+    .app--tracker { --accent: var(--blue); --wash: var(--blue-wash); }
+    .card {
       position: relative;
-      display: grid;
-      grid-template-columns: auto 1fr auto;
-      align-items: center;
-      gap: 1.25rem;
-      padding: 1.25rem 1.5rem 1.25rem 1.25rem;
-      background: var(--surface);
+      width: 100%;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      padding: clamp(1.2rem, 4vw, 2rem);
       border: 1px solid var(--line);
-      border-radius: var(--radius);
-      transition: border-color .2s ease, transform .2s ease, box-shadow .2s ease;
+      border-radius: 1.5rem;
+      background: radial-gradient(ellipse at 0 0, var(--wash), transparent 72%), var(--surface);
+      box-shadow: 0 .75rem 2rem var(--shadow);
+      transition: border-color .2s ease, transform .2s ease;
     }
-    .app:hover {
-      border-color: color-mix(in srgb, var(--ink) 22%, var(--line));
-      transform: translateY(-2px);
-      box-shadow: 0 10px 30px -18px rgb(0 0 0 / .35);
+    .card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      width: 100%;
+      margin-bottom: clamp(1.25rem, 4vw, 2.1rem);
     }
-    .app:focus-within { border-color: var(--focus); }
-
-    .icon {
-      width: 64px;
-      height: 64px;
-      border-radius: 15px;
-      flex-shrink: 0;
-      display: block;
-      box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent);
+    .icon { display: block; width: 4rem; height: 4rem; border-radius: 1rem; }
+    .arrow {
+      display: grid;
+      place-items: center;
+      width: 2.55rem;
+      height: 2.55rem;
+      border: 1px solid var(--line);
+      border-radius: 50%;
+      color: var(--accent);
+      transition: background .2s ease, border-color .2s ease;
     }
-
-    .app h2 {
+    .arrow svg { width: 1.13rem; height: 1.13rem; }
+    .card h2 {
       margin: 0;
-      font: 500 1.3rem/1.25 var(--serif);
+      font-size: clamp(1.45rem, 3.6vw, 2.05rem);
+      line-height: 1.1;
+      font-weight: 750;
+      letter-spacing: -.045em;
     }
-    /* whole card is the click target; text stays selectable via the stretched link */
-    .app h2 a { text-decoration: none; }
-    .app h2 a::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius); }
-    .app h2 a:focus-visible { outline: none; }
+    .card h2 a { text-decoration: none; }
+    .card h2 a::after { content: ""; position: absolute; inset: 0; border-radius: 1.5rem; }
+    .card h2 a:focus-visible { outline: none; }
+    .card:focus-within { outline: 2px solid var(--focus); outline-offset: 4px; }
+    .card p { margin: .7rem 0 0; color: var(--muted); font-size: .95rem; text-wrap: pretty; }
+    .app-details {
+      margin-top: auto;
+      padding-top: 1.35rem;
+      color: var(--accent);
+      font-size: .77rem;
+      font-weight: 700;
+      letter-spacing: .015em;
+    }
+    @media (hover: hover) {
+      .card:hover { transform: translateY(-3px); border-color: var(--accent); }
+      .card:hover .arrow { background: var(--wash); border-color: var(--accent); }
+    }
 
-    .app p { margin: .3rem 0 0; color: var(--muted); font-size: .95rem; }
-    .meta {
+    footer { border-top: 1px solid var(--line); color: var(--muted); font-size: .84rem; }
+    footer .wrap {
       display: flex;
       flex-wrap: wrap;
-      gap: .4rem;
-      margin: .7rem 0 0;
-      padding: 0;
-      list-style: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: .5rem 1.5rem;
+      padding-block: 1.2rem max(1.2rem, env(safe-area-inset-bottom));
     }
-    .meta li {
-      font-size: .72rem;
-      letter-spacing: .04em;
-      padding: .2rem .55rem;
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      color: var(--muted);
-    }
-    .host { font-size: .8rem; color: var(--muted); opacity: .8; }
+    footer a { color: var(--text); font-weight: 700; text-underline-offset: .25em; }
 
-    .arrow {
-      width: 20px;
-      height: 20px;
-      color: var(--muted);
-      transition: transform .2s ease, color .2s ease;
+    @media (max-width: 40rem) {
+      .apps { grid-template-columns: minmax(0, 1fr); }
+      .icon { width: 3.5rem; height: 3.5rem; border-radius: .85rem; }
     }
-    .app:hover .arrow { transform: translateX(3px); color: var(--ink); }
-
-    /* ---------- footer ---------- */
-    footer {
-      padding: 2rem 0 calc(2.5rem + env(safe-area-inset-bottom));
-      border-top: 1px solid var(--line);
-      font-size: .85rem;
-      color: var(--muted);
-    }
-    footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 1.5rem; }
-    footer a { text-decoration: none; border-bottom: 1px solid var(--line); }
-    footer a:hover { color: var(--ink); border-color: currentColor; }
-
-    /* ---------- small screens ---------- */
-    @media (max-width: 520px) {
-      .app { grid-template-columns: auto 1fr; align-items: start; padding: 1.1rem; gap: 1rem; }
-      .icon { width: 52px; height: 52px; border-radius: 12px; }
-      .arrow { display: none; }
-    }
-
     @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after { transition: none !important; }
-      .app:hover { transform: none; }
+      .card, .arrow { transition: none; }
+      .card:hover { transform: none; }
     }
   </style>
 </head>
 <body>
-
-  <header>
+  <header class="intro">
     <div class="wrap">
-      <p class="eyebrow">ManicZone Lab</p>
+      <p class="wordmark"><img src="/favicon.svg" width="32" height="32" alt="">ManicZone Lab</p>
       <h1>Apps</h1>
       <p class="lede">Small, private tools that run on your device. Free, no accounts, no ads.</p>
     </div>
   </header>
 
-  <main>
-    <div class="wrap">
-      <ul class="apps">
-
-        <!-- Newleaf -->
-        <li class="app">
-          <img class="icon" src="img/newleaf-128.png" width="64" height="64" alt="">
-          <div>
-            <h2><a href="https://newleafapp.org/">Newleaf</a></h2>
-            <p>A free, private recovery companion: sobriety tracker, daily reflections, prayers, journal, and Twelve Step work.</p>
-            <ul class="meta" aria-label="Details">
-              <li>Recovery</li>
-              <li>No account</li>
-              <li>Private 🔒</li>
-            </ul>
+  <main class="wrap">
+    <ul class="apps">
+      <li class="app">
+        <div class="card">
+          <div class="card-top">
+            <img class="icon" src="img/newleaf-128.png" width="128" height="128" alt="">
+            <span class="arrow" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8"/></svg>
+            </span>
           </div>
-          <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M7 17 17 7M9 7h8v8"/>
-          </svg>
-        </li>
-
-        <!-- 24 Meeting Tracker -->
-        <li class="app">
-          <img class="icon" src="img/24-meetings-128.png" width="64" height="64" alt="">
-          <div>
-            <h2><a href="/apps/24/meetings/">24 Meeting Tracker</a></h2>
-            <p>A tool for residents of the Dallas 24 Hour Club: today's meeting schedule, Phase One and Phase Two attendance tracking, and one-tap calendar reminders.</p>
-            <ul class="meta" aria-label="Details">
-              <li>Works offline</li>
-              <li>Installable</li>
-              <li>Light &amp; dark</li>
-            </ul>
+          <h2><a href="https://newleafapp.org/">Newleaf</a></h2>
+          <p>A free, private recovery companion with a sobriety tracker, daily reflections, prayers, a journal, and Twelve Step work.</p>
+        </div>
+      </li>
+      <li class="app app--tracker">
+        <div class="card">
+          <div class="card-top">
+            <img class="icon" src="img/24-meetings-128.png" width="128" height="128" alt="">
+            <span class="arrow" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </span>
           </div>
-          <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M5 12h14M13 6l6 6-6 6"/>
-          </svg>
-        </li>
-
-      </ul>
-    </div>
+          <h2><a href="/apps/24/meetings/">24 Meeting Tracker</a></h2>
+          <p>Daily schedules, Phase One and Phase Two attendance tracking, and one-tap calendar reminders for Dallas 24 Hour Club residents.</p>
+          <span class="app-details">Works offline · Installable · Light &amp; dark</span>
+        </div>
+      </li>
+    </ul>
   </main>
 
   <footer>
     <div class="wrap">
       <span>Built in Dallas by Matt Livingston</span>
-      <span><a href="https://maniczone.com/">ManicZone</a> · <a href="https://manicwebmaster.com/">ManicWebmaster</a></span>
+      <a href="https://manicwebmaster.com/">ManicWebmaster</a>
     </div>
   </footer>
-
 </body>
 </html>
