@@ -1,8 +1,9 @@
 export const ZONE = 'America/Chicago';
 export const DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 
-// Phase Two weekly attendance goal (Monday–Sunday). Change it here only.
+// Phase Two weekly attendance requirement (Monday–Sunday). Change it here only.
 export const WEEKLY_GOAL = 3;
+export const WEEKLY_HI_GOAL = 1;
 
 // Every Club meeting lasts one hour.
 export const MEETING_MINUTES = 60;
@@ -21,15 +22,21 @@ export const RULES = {
   mandatory: {label:'Mandatory', detail:'You must attend.'},
   onproperty: {label:'Mandatory if on property', detail:'If you are on property, you must attend.'},
   common: {label:'Meeting, your room, or Phase 2 common area', detail:'During the meeting, be at the meeting, in your room, in the Phase 2 common area, or off property.'}
+ },
+ three: {
+  mandatory: {label:'Mandatory', detail:'You must attend.'},
+  club: {label:'Club meeting', detail:'Can count toward your weekly meeting requirement.'}
  }
 };
-export const ruleFor = (meeting, phase) => phase === 'two' ? meeting.phase2 : meeting.rule;
+export const ruleFor = (meeting, phase) => phase === 'three' ? (meeting.phase3 ?? 'club') : phase === 'two' ? meeting.phase2 : meeting.rule;
 
-// rule = Phase One rule; phase2 = Phase Two rule; counts = counts toward the Phase Two weekly goal.
+// rule = Phase One rule; phase2 = Phase Two rule; counts = counts toward the Phase Two weekly requirement.
 const m = (time, title, rule='optional', note='', extra={}) => ({time, title, rule, phase2:'common', counts:true, note, ...extra});
 const morning = () => m('07:00','Prayer & Meditation');
 const noon = () => m('12:00','Open Discussion','conditional');
-const houseMeeting = () => m('21:15','Monday Night House Meeting','mandatory','Doesn’t count toward the Phase Two weekly goal.',{phase2:'mandatory', counts:false});
+const houseMeeting = () => m('21:15','Monday Night House Meeting','mandatory','Doesn’t count toward the Phase Two weekly requirement.',{phase2:'mandatory', counts:false});
+
+const tillmanHouseMeeting = m('20:00','Tillman House Meeting','optional','Required for Tillman House. Logged separately from the weekly meeting requirement.',{phase3:'mandatory',kind:'tillman-house',counts:false});
 
 export const WEEK = [
  // Sunday
@@ -57,8 +64,13 @@ export function shiftDate(iso,n) {const d=dateFor(iso);d.setUTCDate(d.getUTCDate
 // Ross Ave. Group Birthday Night replaces the 8 PM meeting on the last Saturday of each month.
 export const BIRTHDAY_NIGHT = {time:'20:00',title:'Ross Ave. Group Birthday Night',rule:'mandatory',phase2:'onproperty',note:'Last Saturday of the month.'};
 export function isLastSaturday(iso) {const d=dateFor(iso);return d.getUTCDay()===6&&dateFor(shiftDate(iso,7)).getUTCMonth()!==d.getUTCMonth();}
-export function meetingsFor(iso) {
- const list=WEEK[dateFor(iso).getUTCDay()].map(x=>({...x}));
+function weeklyMeetings(weekday, phase) {
+ if(phase!=='three'||weekday!==1)return WEEK[weekday];
+ // The Tillman House meeting takes the Monday 8 PM slot in the resident schedule.
+ return WEEK[weekday].filter(meeting=>meeting.time<'20:00').concat(tillmanHouseMeeting);
+}
+export function meetingsFor(iso, phase='one') {
+ const list=weeklyMeetings(dateFor(iso).getUTCDay(),phase).map(x=>({...x}));
  if(isLastSaturday(iso))Object.assign(list.find(x=>x.time===BIRTHDAY_NIGHT.time),BIRTHDAY_NIGHT);
  return list;
 }
@@ -66,11 +78,12 @@ export function timeMinutes(time) {const [h,m]=time.split(':').map(Number);retur
 export function timeLabel(time) {const [h,m]=time.split(':').map(Number);return `${h%12||12}:${String(m).padStart(2,'0')} ${h<12?'AM':'PM'}`;}
 export function endTime(time) {const end=(timeMinutes(time)+MEETING_MINUTES)%1440;return `${String(Math.floor(end/60)).padStart(2,'0')}:${String(end%60).padStart(2,'0')}`;}
 export function isInProgress(meeting, minutes) {const start=timeMinutes(meeting.time);return minutes>=start&&minutes<start+MEETING_MINUTES;}
-export function inProgressMeetings(iso, minutes) {return meetingsFor(iso).filter(m=>isInProgress(m,minutes));}
+export function inProgressMeetings(iso, minutes, phase='one') {return meetingsFor(iso,phase).filter(m=>isInProgress(m,minutes));}
 
-/* ---------- Phase One mandatory meetings as a calendar (.ics) ----------
-   Used by the app's "Download calendar file" button and by tools/build-calendar.mjs,
-   which writes phase-one-mandatory.ics for calendar subscriptions. */
+/* ---------- Mandatory meetings as calendars (.ics) ----------
+   Used by the app's "Download calendar file" buttons and by tools/release.mjs, which
+   rewrites the subscription feeds (phase-one-mandatory.ics, phase-two-mandatory.ics,
+   phase-three-mandatory.ics, weekly-checkin.ics). Run it after changing the schedule. */
 const BYDAY=['SU','MO','TU','WE','TH','FR','SA'];
 const icsText=s=>s.replace(/\\/g,'\\\\').replace(/;/g,'\\;').replace(/,/g,'\\,').replace(/\n/g,'\\n');
 function icsFold(line){
@@ -95,25 +108,46 @@ function icsHeader(name,description){
 }
 const icsFinish=lines=>[...lines,'END:VCALENDAR'].map(icsFold).join('\r\n')+'\r\n';
 
-export function phaseOneMandatoryCalendar({start=dallasNow().date, stamp=new Date()}={}) {
- const lines=icsHeader('Phase One Mandatory Meetings','Mandatory Dallas 24 Hour Club meetings for Phase One residents.');
- const event=(uid,iso,m,rrule,description)=>lines.push('BEGIN:VEVENT',`UID:${uid}@daily-meetings.dallas24hourclub`,'DTSTAMP:'+icsUtc(stamp),
+// Every weekly meeting that is mandatory for the phase, plus Birthday Night for Phases One and Two.
+function mandatoryCalendar(phase,{start,stamp,name,description,eventDescription,birthdayDescription}){
+ const lines=icsHeader(name,description),prefix={one:'phase1',two:'phase2',three:'phase3'}[phase];
+ const event=(uid,iso,m,rrule,label,description)=>lines.push('BEGIN:VEVENT',`UID:${uid}@daily-meetings.dallas24hourclub`,'DTSTAMP:'+icsUtc(stamp),
   `DTSTART;TZID=${ZONE}:${icsLocal(iso,m.time)}`,`DTEND;TZID=${ZONE}:${icsEnd(iso,m.time)}`,'RRULE:'+rrule,
-  'SUMMARY:'+icsText(`${m.title} (Mandatory)`),'LOCATION:'+icsText('Dallas 24 Hour Club'),'DESCRIPTION:'+icsText(description),'TRANSP:OPAQUE',
+  'SUMMARY:'+icsText(`${m.title} (${label})`),'LOCATION:'+icsText('Dallas 24 Hour Club'),'DESCRIPTION:'+icsText(description),'TRANSP:OPAQUE',
   'BEGIN:VALARM','ACTION:DISPLAY','TRIGGER:-PT30M','DESCRIPTION:'+icsText(`${m.title} starts in 30 minutes`),'END:VALARM','END:VEVENT');
- WEEK.forEach((day,weekday)=>{
-  for(const m of day.filter(x=>x.rule==='mandatory')){
+ WEEK.forEach((_,weekday)=>{
+  for(const m of weeklyMeetings(weekday,phase).filter(x=>ruleFor(x,phase)==='mandatory')){
    const first=firstOnOrAfter(start,d=>dateFor(d).getUTCDay()===weekday);
-   event(`phase1-${BYDAY[weekday].toLowerCase()}-${m.time.replace(':','')}`,first,m,`FREQ=WEEKLY;BYDAY=${BYDAY[weekday]}`,'Mandatory for Phase One residents.');
+   event(`${prefix}-${BYDAY[weekday].toLowerCase()}-${m.time.replace(':','')}`,first,m,`FREQ=WEEKLY;BYDAY=${BYDAY[weekday]}`,RULES[phase].mandatory.label,eventDescription(m));
   }
  });
- event('phase1-birthday-night',firstOnOrAfter(start,isLastSaturday),BIRTHDAY_NIGHT,'FREQ=MONTHLY;BYDAY=-1SA','Last Saturday of the month. Mandatory for Phase One; Phase Two must attend if on property.');
+ if(birthdayDescription)event(`${prefix}-birthday-night`,firstOnOrAfter(start,isLastSaturday),BIRTHDAY_NIGHT,'FREQ=MONTHLY;BYDAY=-1SA',RULES[phase][ruleFor(BIRTHDAY_NIGHT,phase)].label,birthdayDescription);
  return icsFinish(lines);
+}
+
+export function phaseOneMandatoryCalendar({start=dallasNow().date, stamp=new Date()}={}) {
+ return mandatoryCalendar('one',{start,stamp,
+  name:'Phase One Mandatory Meetings',description:'Mandatory Dallas 24 Hour Club meetings for Phase One residents.',
+  eventDescription:()=>'Mandatory for Phase One residents.',
+  birthdayDescription:'Last Saturday of the month. Mandatory for Phase One; Phase Two must attend if on property.'});
+}
+
+export function phaseTwoMandatoryCalendar({start=dallasNow().date, stamp=new Date()}={}) {
+ return mandatoryCalendar('two',{start,stamp,
+  name:'Phase Two Required Meetings',description:'Required Dallas 24 Hour Club meetings for Phase Two residents.',
+  eventDescription:m=>`Mandatory for Phase Two residents.${m.counts===false?' Doesn’t count toward the three-meeting weekly requirement.':''}`,
+  birthdayDescription:'Last Saturday of the month. Phase Two residents must attend if on property.'});
+}
+
+export function phaseThreeMandatoryCalendar({start=dallasNow().date, stamp=new Date()}={}) {
+ return mandatoryCalendar('three',{start,stamp,
+  name:'Tillman House Required Meetings',description:'Monday night house meeting for Phase 3 (Tillman House) residents.',
+  eventDescription:()=> 'Mandatory for Tillman House residents. This meeting is separate from the weekly meeting and H&I requirements.'});
 }
 
 /* ---------- Weekly check-in (due every Sunday, both phases) ---------- */
 // If the QR code on the sheet points to a web form, put its address here to show an "Open the add-on check-in" button.
-export const CHECKIN_FORM_URL = '';
+export const CHECKIN_FORM_URL = 'https://srvy.pro/XCT09JU/';
 
 // All-day event every Sunday, with reminders Saturday at 6 PM and Sunday at 9 AM.
 export function weeklyCheckinCalendar({start=dallasNow().date, stamp=new Date()}={}) {
@@ -157,11 +191,11 @@ export const isWeekendDate=iso=>[0,6].includes(dateFor(iso).getUTCDay());
 
 // First meeting (today or later) that matches `test`, including one already in progress.
 // Returns {meeting, date, live, startsIn, endsIn} using the shared 60-minute meeting length.
-export function nextMeetingWhere(test, now=new Date(), {searchDays=14}={}) {
+export function nextMeetingWhere(test, now=new Date(), {searchDays=14,phase='one'}={}) {
  const {date:today,minutes}=dallasNow(now);
  for(let i=0;i<=searchDays;i++){
   const date=shiftDate(today,i);
-  for(const meeting of meetingsFor(date).filter(test)){
+  for(const meeting of meetingsFor(date,phase).filter(test)){
    const start=timeMinutes(meeting.time),live=i===0&&isInProgress(meeting,minutes);
    if(i>0||start>minutes||live)return {meeting,date,live,startsIn:minutesUntil(date,start,now),endsIn:minutesUntil(date,start+MEETING_MINUTES,now)};
   }

@@ -1,29 +1,39 @@
-import {dallasNow,dateFor,shiftDate,meetingsFor,timeMinutes,timeLabel,endTime,isInProgress,inProgressMeetings,ruleFor,RULES,WEEKLY_GOAL,phaseOneMandatoryCalendar,weeklyCheckinCalendar,CHECKIN_FORM_URL,
- minutesUntil,durationLabel,nextMeetingWhere,isPhaseOneMandatory,mealStatus,minutesLabel,windowLabel,SACK_LUNCH_TIP,upcomingRule,curfewFor,RULES_SHEET} from './schedule.js';
-import {KEY,emptyStore,validateStore,mergeStores} from './storage.js';
+import {dallasNow,dateFor,shiftDate,meetingsFor,timeMinutes,timeLabel,endTime,isInProgress,inProgressMeetings,ruleFor,RULES,WEEKLY_GOAL,WEEKLY_HI_GOAL,phaseOneMandatoryCalendar,phaseTwoMandatoryCalendar,phaseThreeMandatoryCalendar,weeklyCheckinCalendar,CHECKIN_FORM_URL,
+ minutesUntil,durationLabel,nextMeetingWhere,mealStatus,minutesLabel,windowLabel,SACK_LUNCH_TIP,upcomingRule,curfewFor,RULES_SHEET} from './schedule.js';
+import {KEY,emptyStore,isIsoDate,validateStore,mergeStores,backupSettings} from './storage.js';
 
 const $=id=>document.getElementById(id);
 const PHASE_KEY='d24-resident-phase-v1';
 const SOBRIETY_KEY='d24-sobriety-date-v1';
 const THEME_KEY='d24-theme-v1';
 const CLUB='Dallas 24 Hour Club';
+const TILLMAN='Tillman House';
+const PHASE_LABELS={one:'Phase One',two:'Phase Two',three:'Phase 3'};
 const HOUSE=/house meeting/i;
 const GOAL=WEEKLY_GOAL;
 const GOAL_WORD=['zero','one','two','three','four','five','six','seven','eight','nine','ten'][GOAL]??String(GOAL);
 const DALLAS={timeZone:'America/Chicago'};
 const BACKUP_REMINDER_DAYS=7;
-// "2 of 3" up to the goal; "4 (goal 3)" once it's passed.
-const ofGoal=n=>n>GOAL?`${n} (goal ${GOAL})`:`${n} of ${GOAL}`;
+// "2 of 3" up to the requirement; "4 (3 required)" once it's passed.
+const ofGoal=n=>n>GOAL?`${n} (${GOAL} required)`:`${n} of ${GOAL}`;
 
 const meetingKind=r=>r.kind||(r.location===CLUB?'club':'outside');
-const kindLabel=r=>meetingKind(r)==='outside'?'Outside meeting':'24 Hour Club';
-const isHouseMeeting=r=>meetingKind(r)==='club'&&HOUSE.test(r.title);
-// The house meeting is mandatory but never counts toward the weekly goal.
-const countsToward=r=>r.counts&&!isHouseMeeting(r);
-// Weekly totals count each real meeting once, even if duplicate records exist (for example, the same
-// meeting restored from two devices). Club meetings are one per time slot; outside meetings match on name too.
-const meetingKey=r=>meetingKind(r)==='club'?`club|${r.date}|${r.time}`:`out|${r.date}|${r.time}|${r.title.trim().toLowerCase()}`;
-function countedOnce(list){const seen=new Set();return list.filter(r=>{if(!countsToward(r))return false;const k=meetingKey(r);if(seen.has(k))return false;seen.add(k);return true;});}
+const kindLabel=r=>({outside:'Outside meeting',club:'24 Hour Club',hi:'H&I service','tillman-house':'Tillman House meeting'})[meetingKind(r)];
+const isHI=r=>meetingKind(r)==='hi';
+const isHouseMeeting=r=>meetingKind(r)==='tillman-house'||(meetingKind(r)==='club'&&HOUSE.test(r.title));
+const countsToward=r=>r.counts&&!isHouseMeeting(r)&&!isHI(r);
+const requirementLabel=r=>isHI(r)?'H&I service':countsToward(r)?'Counts':'Not counted';
+// Identify records independently of the resident phase so switching phases preserves the log.
+const meetingKey=r=>{
+ const kind=meetingKind(r),slot=kind+'|'+r.date+'|'+r.time;
+ return kind==='club'||kind==='tillman-house'?slot:slot+'|'+r.title.trim().toLowerCase();
+};
+function countedOnce(list,qualifies=countsToward){
+ return new Set(list.filter(qualifies).map(meetingKey)).size;
+}
+const hiTotal=list=>countedOnce(list,isHI);
+const showHI=count=>phase==='three'||count>0;
+const hiSummary=count=>showHI(count)?' · '+count+' H&I logged':'';
 const numberWord=n=>['zero','one','two','three','four','five','six','seven','eight','nine','ten'][n]??String(n);
 const capitalize=t=>t.charAt(0).toUpperCase()+t.slice(1);
 // Older outside entries saved the group name as the location when no address was given.
@@ -38,12 +48,11 @@ const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigat
 
 /* ---------- State ---------- */
 let phase='one';
-try{if(localStorage.getItem(PHASE_KEY)==='two')phase='two';}catch{}
+try{const saved=localStorage.getItem(PHASE_KEY);if(Object.hasOwn(PHASE_LABELS,saved))phase=saved;}catch{}
 let store=emptyStore(),blocked=false;
 try{const raw=localStorage.getItem(KEY);if(raw)store=validateStore(JSON.parse(raw));}catch{blocked=true;}
 let today=dallasNow().date,selected=today,historyDate=today,view='schedule';
 let reminderSnoozed=false;
-const isIsoDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&dateFor(v).toISOString().slice(0,10)===v;
 let sobrietyDate=null;
 try{const v=localStorage.getItem(SOBRIETY_KEY);if(isIsoDate(v))sobrietyDate=v;}catch{}
 
@@ -83,8 +92,8 @@ function saveRecord(record,action){const updated=changeRecord(record,action);con
 
 const active=()=>store.records.filter(r=>!r.deleted);
 const byNewest=(a,b)=>(b.date+b.time).localeCompare(a.date+a.time);
-// The Club holds one meeting per time slot, so a Club record at that date and time is that meeting, even if renamed.
-const clubRecordAt=(date,time)=>active().find(r=>meetingKind(r)==='club'&&r.date===date&&r.time===time);
+// The Tillman House slot has its own record, even though the Club also meets at that time.
+const scheduledRecordAt=(date,meeting)=>active().find(r=>meetingKind(r)===(meeting.kind??'club')&&r.date===date&&r.time===meeting.time);
 const isFuture=(date,time,now=dallasNow())=>date>now.date||(date===now.date&&timeMinutes(time)>now.minutes);
 
 function removeRecord(r){
@@ -92,12 +101,12 @@ function removeRecord(r){
  if(saveRecord({...r,deleted:true},'removed'))status('Attendance removed.',{action:()=>{const found=store.records.find(x=>x.id===r.id);if(found?.deleted&&saveRecord({...found,deleted:false},'restored'))status('Attendance restored.');}});
 }
 function markMeeting(m,date){
- if(phase!=='two')return;
+ if(phase==='one')return;
  if(isFuture(date,m.time)){status('You can log this meeting after it starts.');return;}
- if(clubRecordAt(date,m.time)){status('This meeting is already in your record.');render();return;}
+ if(scheduledRecordAt(date,m)){status('This meeting is already in your record.');render();return;}
  const at=new Date().toISOString(),id=crypto.randomUUID();
- const r={id,date,time:m.time,title:m.title,kind:'club',location:CLUB,notes:'',counts:m.counts!==false,deleted:false,createdAt:at,updatedAt:at,changes:[]};
- if(saveRecord(r,'created'))status(m.counts===false?'Attendance saved. The house meeting doesn’t count toward your weekly goal.':'Attendance saved on this device.',{action:()=>{const saved=store.records.find(x=>x.id===id);if(saved&&!saved.deleted&&saveRecord({...saved,deleted:true},'removed'))status('Attendance undone.');}});
+ const r={id,date,time:m.time,title:m.title,kind:m.kind??'club',location:m.kind==='tillman-house'?TILLMAN:CLUB,notes:'',counts:m.counts!==false,deleted:false,createdAt:at,updatedAt:at,changes:[]};
+ if(saveRecord(r,'created'))status(m.counts===false?'Attendance saved. The house meeting doesn’t count toward your weekly requirement.':'Attendance saved on this device.',{action:()=>{const saved=store.records.find(x=>x.id===id);if(saved&&!saved.deleted&&saveRecord({...saved,deleted:true},'removed'))status('Attendance undone.');}});
 }
 
 /* ---------- Phase ---------- */
@@ -114,24 +123,27 @@ $('settings-change-phase').onclick=openPhase;
 $('cancel-phase').onclick=()=>$('phase-dialog').close();
 phaseForm.onsubmit=e=>{
  e.preventDefault();const next=phaseChoice.value;
- if(!['one','two'].includes(next))return;
+ if(!Object.hasOwn(PHASE_LABELS,next))return;
  try{localStorage.setItem(PHASE_KEY,next);}catch{$('phase-error').textContent='Could not save your phase on this device. Check browser storage and try again.';return;}
- phase=next;if(phase==='two')requestPersistence();
+ phase=next;if(phase!=='one')requestPersistence();
  $('entry-dialog').close();$('phase-dialog').close();clearStatus();setView('schedule');
 };
 
 /* ---------- Entry form ---------- */
-function openEntry(r){
- if(phase!=='two')return;
+function openEntry(r,kind='outside'){
+ if(phase==='one')return;
  const now=dallasNow();
  $('entry-form').reset();
  $('entry-id').value=r?.id||'';
- $('entry-heading').textContent=r?'Edit attendance':'Log an outside meeting';
+ $('entry-heading').textContent=r?'Edit attendance':kind==='hi'?'Log H&I service':'Log an outside meeting';
  $('entry-date').max=now.date;
  $('entry-date').value=r?.date||(selected>now.date?now.date:selected);
  $('entry-time').value=r?.time||'';
  $('entry-title').value=r?.title||'';
- $('entry-kind').value=r?meetingKind(r):'outside';
+ kind=r?meetingKind(r):kind;
+ $('entry-hi-option').hidden=phase!=='three'&&kind!=='hi';
+ $('entry-tillman-option').hidden=phase!=='three'&&kind!=='tillman-house';
+ $('entry-kind').value=kind;
  $('entry-location').value=r?(meetingKind(r)==='outside'?place(r):r.location):'';
  $('entry-notes').value=r?.notes||'';
  $('entry-counts').checked=r?.counts??true;
@@ -140,35 +152,44 @@ function openEntry(r){
  $('entry-dialog').showModal();
 }
 function updateEntryKind(){
- const outside=$('entry-kind').value==='outside';
- $('location-label').textContent=outside?'Location / address (optional)':'Location';
- $('entry-location').required=!outside;
- if(!outside&&!$('entry-location').value.trim())$('entry-location').value=CLUB;
- if(outside&&$('entry-location').value===CLUB)$('entry-location').value='';
- $('entry-help').textContent=outside?`Enter the group, date, and start time. Outside meetings count toward your ${GOAL_WORD} for the week. Remember to sign out in the Club’s Meeting Tracker before you leave.`:'Log a Club meeting that is missing from the schedule, or edit an existing attendance record.';
+ const kind=$('entry-kind').value,hi=kind==='hi';
+ const defaultLocation={club:CLUB,'tillman-house':TILLMAN}[kind];
+ const location=$('entry-location'),title=$('entry-title');
+ $('entry-title-label').textContent=hi?'Facility or H&I activity':'Meeting / group name';
+ title.placeholder=hi?'e.g. Rehab speaker visit':'e.g. Peak Street or Maggie’s House';
+ $('location-label').textContent=defaultLocation?'Location':'Location / address (optional)';
+ location.required=!!defaultLocation;
+ if(location.value===CLUB||location.value===TILLMAN||!location.value.trim())location.value=defaultLocation??'';
+ $('entry-help').textContent=hi?'Enter the facility or activity, date, and start time. H&I service counts toward its own weekly requirement.'
+  :kind==='outside'?('Enter the group, date, and start time. Outside meetings count toward your required '+GOAL_WORD+' for the week.'+(phase==='two'?' Remember to sign out in the Club’s Meeting Tracker before you leave.':''))
+  :'Log a meeting that is missing from the schedule, or edit an existing attendance record.';
  updateCounts();
 }
 function updateCounts(){
- const house=$('entry-kind').value==='club'&&HOUSE.test($('entry-title').value);
- $('entry-counts').disabled=house;if(house)$('entry-counts').checked=false;
+ const draft={kind:$('entry-kind').value,title:$('entry-title').value};
+ const house=isHouseMeeting(draft),hi=isHI(draft);
+ $('entry-counts').disabled=house||hi;
+ $('entry-counts-label').hidden=house||hi;
  $('counts-hint').hidden=!house;
 }
 $('entry-kind').onchange=updateEntryKind;
 $('entry-title').oninput=updateCounts;
 $('cancel-entry').onclick=()=>$('entry-dialog').close();
 $('entry-form').onsubmit=e=>{
- e.preventDefault();if(phase!=='two')return;
+ e.preventDefault();if(phase==='one')return;
  const error=msg=>{$('form-error').textContent=msg;};
  const old=store.records.find(r=>r.id===$('entry-id').value);
  const date=$('entry-date').value,time=$('entry-time').value,kind=$('entry-kind').value;
  const title=$('entry-title').value.trim(),location=$('entry-location').value.trim();
- if(!title)return error('Enter a meeting name.');
- if(kind==='club'&&!location)return error('Enter a location.');
+ if(!title)return error(kind==='hi'?'Enter a facility or H&I activity.':'Enter a meeting name.');
+ if((kind==='club'||kind==='tillman-house')&&!location)return error('Enter a location.');
  if(!date||!time)return error('Enter a date and start time.');
  if(isFuture(date,time))return error('Future meetings cannot be marked attended.');
- const duplicate=active().find(r=>r.id!==old?.id&&r.date===date&&r.time===time&&((kind==='club'&&meetingKind(r)==='club')||r.title.trim().toLowerCase()===title.toLowerCase()));
+ const draft={date,time,kind,title};
+ const duplicate=active().find(r=>r.id!==old?.id&&(meetingKey(r)===meetingKey(draft)
+  ||(['club','outside'].includes(kind)&&['club','outside'].includes(meetingKind(r))&&r.date===date&&r.time===time&&r.title.trim().toLowerCase()===title.toLowerCase())));
  if(duplicate)return error(kind==='club'&&meetingKind(duplicate)==='club'?`Your record already has the ${timeLabel(time)} Club meeting on this date (“${duplicate.title}”). Edit that entry instead.`:'This meeting is already in your record.');
- const counts=$('entry-counts').checked&&!(kind==='club'&&HOUSE.test(title));
+ const counts=$('entry-counts').checked&&!isHouseMeeting(draft)&&!isHI(draft);
  const at=new Date().toISOString();
  const r={...(old||{id:crypto.randomUUID(),createdAt:at,changes:[]}),date,time,title,kind,location,notes:$('entry-notes').value.trim(),counts,deleted:false};
  if(saveRecord(r,old?'edited':'created')){$('entry-dialog').close();status(old?'Attendance updated. Change history kept.':'Attendance saved on this device.');}
@@ -181,14 +202,14 @@ function weekStatus(week,counted,now=dallasNow()){
  if(counted>=GOAL)return 'met';
  return week===current?'current':'missed';
 }
-const STATUS_LABEL={met:'Goal met',missed:'Goal missed',current:'In progress',upcoming:'Not started'};
+const STATUS_LABEL={met:'Requirement met',missed:'Requirement missed',current:'In progress',upcoming:'Not started'};
 function weekSummaries(){
  const recs=active();if(!recs.length)return [];
  const first=weekStart(recs.reduce((min,r)=>r.date<min?r.date:min,recs[0].date));
  const out=[];
  for(let w=weekStart(dallasNow().date);w>=first&&out.length<520;w=shiftDate(w,-7)){
-  const rs=recs.filter(r=>weekStart(r.date)===w),counted=countedOnce(rs).length;
-  out.push({week:w,logged:rs.length,counted,status:weekStatus(w,counted),checkin:CHECKIN_LABEL(checkinFor(w))});
+  const rs=recs.filter(r=>weekStart(r.date)===w),counted=countedOnce(rs);
+  out.push({week:w,logged:rs.length,counted,hi:hiTotal(rs),status:weekStatus(w,counted),checkin:CHECKIN_LABEL(checkinFor(w))});
  }
  return out;
 }
@@ -196,14 +217,14 @@ function weekSummaries(){
 /* ---------- Rendering ---------- */
 function ruleBadge(m){const rule=ruleFor(m,phase);return node('span',RULES[phase][rule].label,'rule');}
 function rowClass(m){
- if(phase!=='two')return ' '+m.rule;
- return ruleFor(m,'two')==='common'?'':' mandatory';
+ if(phase==='one')return ' '+m.rule;
+ return ['mandatory','onproperty'].includes(ruleFor(m,phase))?' mandatory':'';
 }
 
 const dayWord=(date,now)=>date===now.date?'Today':date===shiftDate(now.date,1)?'Tomorrow':fmt(date,{weekday:'long'});
 function renderOverview(now,tracking,clock){
- let next=meetingsFor(now.date).find(m=>timeMinutes(m.time)>now.minutes),nextDay=now.date;
- if(!next){nextDay=shiftDate(now.date,1);next=meetingsFor(nextDay)[0];}
+ let next=meetingsFor(now.date,phase).find(m=>timeMinutes(m.time)>now.minutes),nextDay=now.date;
+ if(!next){nextDay=shiftDate(now.date,1);next=meetingsFor(nextDay,phase)[0];}
  const remaining=durationLabel(minutesUntil(nextDay,timeMinutes(next.time),clock));
  $('live-date').textContent=fmt(now.date,{month:'short',day:'numeric'});
  $('next-label').textContent=nextDay===now.date?'NEXT MEETING TODAY':`NEXT MEETING · TOMORROW, ${fmt(nextDay,{weekday:'long'}).toUpperCase()}`;
@@ -213,20 +234,28 @@ function renderOverview(now,tracking,clock){
  $('next-detail').replaceChildren(line,node('span',`Starts in ${remaining}`,'next-countdown'));
  $('next-meeting').onclick=()=>openScheduledMeeting(nextDay,next.time);
 
- const ongoing=inProgressMeetings(now.date,now.minutes);
+ const ongoing=inProgressMeetings(now.date,now.minutes,phase);
  $('in-progress').hidden=ongoing.length===0;
- keyed($('in-progress'),JSON.stringify([now.date,phase,ongoing.map(m=>m.time)]),()=>{
+ // One tap to log the meeting you're sitting in.
+ const here=ongoing.map(m=>tracking?scheduledRecordAt(now.date,m):null);
+ keyed($('in-progress'),JSON.stringify([now.date,phase,ongoing.map(m=>m.time),here.map(r=>r?.id??null)]),()=>{
   if(!ongoing.length)return [];
-  return [node('p',ongoing.length===1?'IN PROGRESS NOW':'MEETINGS IN PROGRESS','eyebrow'),...ongoing.flatMap(m=>[node('h2',m.title),node('p',`${timeLabel(m.time)} – ${timeLabel(endTime(m.time))} · ${RULES[phase][ruleFor(m,phase)].label}`,'progress-detail')])];
+  return [node('p',ongoing.length===1?'IN PROGRESS NOW':'MEETINGS IN PROGRESS','eyebrow'),...ongoing.flatMap((m,i)=>{
+   const out=[node('h2',m.title),node('p',`${timeLabel(m.time)} – ${timeLabel(endTime(m.time))} · ${RULES[phase][ruleFor(m,phase)].label}`,'progress-detail')];
+   if(!tracking)return out;
+   if(here[i])out.push(node('p','✓ You’re marked attended','here-done'));
+   else{const b=button('I’m here · Mark attended',()=>markMeeting(m,now.date),'primary here-button','here-'+m.time);b.setAttribute('aria-label',`I’m here: mark ${m.title} attended`);out.push(b);}
+   return out;
+  })];
  });
- renderNextRequired(now,tracking,clock,next,nextDay);
+ renderNextRequired(now,clock,next,nextDay);
  return {next,nextDay};
 }
 
 /* ---------- Phase One: next required (Mandatory) meeting ---------- */
-// Shown inside the next-meeting card. Hidden for Phase Two, and when the card's meeting already is it.
-function renderNextRequired(now,tracking,clock,next,nextDay){
- const box=$('next-required'),req=tracking?null:nextMeetingWhere(isPhaseOneMandatory,clock);
+// Skip the extra card when the next meeting already shows the requirement.
+function renderNextRequired(now,clock,next,nextDay){
+ const box=$('next-required'),req=phase==='two'?null:nextMeetingWhere(m=>ruleFor(m,phase)==='mandatory',clock,{phase});
  if(!req||(!req.live&&req.date===nextDay&&req.meeting.time===next.time)){box.hidden=true;return;}
  box.hidden=false;
  const m=req.meeting;
@@ -306,20 +335,24 @@ function renderEssentials(now,tracking,clock){
 
 function renderWeek(now){
  const week=weekStart(view==='history'?historyDate:selected);
- const counted=countedOnce(active().filter(r=>weekStart(r.date)===week)),total=counted.length;
+ const records=active().filter(r=>weekStart(r.date)===week),total=countedOnce(records);
+ const service=hiTotal(records);
+ const hiProgress=service<=WEEKLY_HI_GOAL?service+' of '+WEEKLY_HI_GOAL:service+' logged · '+WEEKLY_HI_GOAL+' required';
+ const hiMessage=hiProgress+' · '+weekLabel(week)+' · '+(service>=WEEKLY_HI_GOAL?'Requirement met':'H&I service still needed');
+ if(phase==='three'&&$('hi-progress').textContent!==hiMessage)$('hi-progress').textContent=hiMessage;
  const state=weekStatus(week,total,now),thisWeek=week===weekStart(now.date),left=GOAL-total;
  $('week-range').textContent=`${fmt(week,{month:'short',day:'numeric'})} – ${fmt(shiftDate(week,6),{month:'short',day:'numeric'})}`;
- $('weekly-total').textContent=state==='met'?'Weekly meeting goal complete':`${total} of ${GOAL} completed`;
+ $('weekly-total').textContent=state==='met'?'Weekly meeting requirement met':`${total} of ${GOAL} completed`;
  $('attendance-overview').classList.toggle('goal-met',state==='met');
  $('progress').max=GOAL;$('progress').value=Math.min(total,GOAL);
  $('weekly-message').textContent={
   met:thisWeek?(total===GOAL?`${GOAL} of ${GOAL} meetings logged.`:`${total} meetings logged · the ${numberWord(GOAL)}-meeting requirement is complete.`):`${total} meeting${total===1?'':'s'} logged that week.`,
-  missed:`Goal missed that week — ${ofGoal(total)}.`,
-  current:`${capitalize(numberWord(left))} more meeting${left===1?'':'s'} to meet your goal.`,
+  missed:`Requirement missed that week — ${ofGoal(total)}.`,
+  current:`${capitalize(numberWord(left))} more meeting${left===1?'':'s'} needed to meet this week’s requirement.`,
   upcoming:'This week hasn’t started yet.'
  }[state];
  $('weekly-message').className=state==='missed'?'missed':'';
- const days=Array.from({length:7},(_,i)=>{const date=shiftDate(week,i);return {date,count:counted.filter(r=>r.date===date).length};});
+ const days=Array.from({length:7},(_,i)=>{const date=shiftDate(week,i);return {date,count:countedOnce(records.filter(r=>r.date===date))};});
  keyed($('week-days'),JSON.stringify([days,selected]),()=>days.map(({date,count})=>{
   const b=button('',()=>{selected=date;setView('schedule');},'week-day'+(date===selected?' selected':'')+(count?' has-count':''),'day-'+date);
   b.append(node('span',fmt(date,{weekday:'short'}),'wd'),node('span',String(Number(date.slice(-2))),'dn'),node('span',count?`✓${count}`:'·','ct'));
@@ -330,10 +363,10 @@ function renderSchedule(now,tracking,next,nextDay){
  setValue($('selected-date'),selected);
  $('day-heading').textContent=fmt(selected,{weekday:'long'});
  $('today').hidden=selected===now.date;
- const rows=meetingsFor(selected).map(m=>{
+ const rows=meetingsFor(selected,phase).map(m=>{
   const isToday=selected===now.date;
   const state=isFuture(selected,m.time,now)?'future':isToday&&isInProgress(m,now.minutes)?'live':'past';
-  return {m,state,next:nextDay===selected&&next.time===m.time,r:tracking?clubRecordAt(selected,m.time):null};
+  return {m,state,next:nextDay===selected&&next.time===m.time,r:tracking?scheduledRecordAt(selected,m):null};
  });
  $('count').textContent=`${rows.length} scheduled meetings`;
  const key=JSON.stringify([phase,selected,rows.map(({m,state,next,r})=>[m.time,m.title,state,next,r?.id,r?.updatedAt])]);
@@ -350,7 +383,7 @@ function renderSchedule(now,tracking,next,nextDay){
   if(m.note)body.append(node('p',m.note,'note'));
   if(r){
    if(r.title!==m.title)body.append(node('span',`Logged as “${r.title}”`,'attended-label'));
-   body.append(node('span',countsToward(r)?'✓ Attended · counts toward goal':isHouseMeeting(r)?'✓ Attended · doesn’t count toward goal':'✓ Attended · not counted','attended-label'));
+   body.append(node('span',countsToward(r)?'✓ Attended · counts toward requirement':isHouseMeeting(r)?'✓ Attended · doesn’t count toward requirement':'✓ Attended · not counted','attended-label'));
    body.append(button('Edit record',()=>openEntry(r),'text-button','edit-'+r.id));
   }else if(tracking){
    const b=button('Mark attended',()=>markMeeting(m,selected),'attend-button','mark-'+m.time);b.disabled=state==='future';body.append(b);
@@ -381,7 +414,7 @@ function renderScheduleWeek(now){
   const days=[];
   for(let i=0;i<7;i++){
    const date=shiftDate(week,i);
-   const meetings=meetingsFor(date).filter(m=>!requiredOnly||['mandatory','conditional','onproperty'].includes(ruleFor(m,phase)));
+   const meetings=meetingsFor(date,phase).filter(m=>!requiredOnly||['mandatory','conditional','onproperty'].includes(ruleFor(m,phase)));
    if(!meetings.length)continue;
    const day=node('section',undefined,'schedule-week-day');
    const heading=node('h3',fmt(date,{weekday:'long',month:'short',day:'numeric'}));
@@ -412,7 +445,7 @@ function recordCard(r){
  const item=node('article',undefined,'record');
  item.append(node('p',`${fmt(r.date,{weekday:'short',month:'short',day:'numeric',year:'numeric'})} · ${timeLabel(r.time)}`,'eyebrow'),node('h3',r.title),node('span',kindLabel(r),'meeting-kind'));
  const where=place(r);if(where&&!(meetingKind(r)==='club'&&where===CLUB))item.append(node('p',where));
- item.append(node('p',countsToward(r)?'Counts toward weekly goal':isHouseMeeting(r)?'House meeting · doesn’t count toward weekly goal':'Not counted toward weekly goal','hint'));
+ item.append(node('p',isHI(r)?'Counts toward weekly H&I requirement':countsToward(r)?'Counts toward weekly requirement':isHouseMeeting(r)?'House meeting · doesn’t count toward weekly requirement':'Not counted toward weekly requirement','hint'));
  if(r.notes)item.append(node('p',r.notes,'record-notes'));
  item.append(node('p',`Recorded ${dallasStamp(r.createdAt)} Dallas time`,'hint'));
  if(r.changes.length>1)item.append(node('p',`Last changed ${dallasStamp(r.updatedAt)} · ${r.changes.length-1} change(s)`,'hint'));
@@ -428,17 +461,17 @@ function renderHistory(now){
  if(scope==='weeks'){
   const weeks=weekSummaries();
   $('history-summary').textContent=weeks.length?`${weeks.length} week${weeks.length===1?'':'s'} · ${weeks.filter(w=>w.status==='met').length} met · ${weeks.filter(w=>w.status==='missed').length} missed`:'';
-  keyed($('history-list'),JSON.stringify(['weeks',weeks]),()=>weeks.length?weeks.map(w=>{
+  keyed($('history-list'),JSON.stringify(['weeks',phase,weeks]),()=>weeks.length?weeks.map(w=>{
    const b=button('',()=>{historyDate=w.week;$('history-scope').value='week';render();},'week-card '+w.status,'week-'+w.week);
-   b.append(node('span',weekLabel(w.week),'week-card-range'),node('span',`${w.counted>GOAL?`${w.counted} counted (goal ${GOAL})`:`${w.counted} of ${GOAL} counted`}${w.logged>w.counted?` · ${w.logged} logged`:''} · Check-in: ${w.checkin.toLowerCase()}`,'week-card-count'),node('span',STATUS_LABEL[w.status],'status-chip'));
-   b.setAttribute('aria-label',`${weekLabel(w.week)}: ${ofGoal(w.counted)} counted, ${STATUS_LABEL[w.status]}. Show this week.`);
+   b.append(node('span',weekLabel(w.week),'week-card-range'),node('span',`${w.counted>GOAL?`${w.counted} counted (${GOAL} required)`:`${w.counted} of ${GOAL} counted`}${w.logged>w.counted?` · ${w.logged} logged`:''}${hiSummary(w.hi)}${phase==='three'?'':' · Check-in: '+w.checkin.toLowerCase()}`,'week-card-count'),node('span',STATUS_LABEL[w.status],'status-chip'));
+   b.setAttribute('aria-label',`${weekLabel(w.week)}: ${ofGoal(w.counted)} counted, ${STATUS_LABEL[w.status]}${hiSummary(w.hi)}. Show this week.`);
    return b;
   }):[node('p','No meetings logged yet. Weeks appear here once you log your first meeting.','empty')]);
   return;
  }
  const records=historyRecords();
- let summary=`${records.length} meeting${records.length===1?'':'s'} logged · ${countedOnce(records).length} counted toward goals`;
- if(scope==='week')summary+=` · ${STATUS_LABEL[weekStatus(weekStart(historyDate),countedOnce(records).length,now)]}`;
+ let summary=records.length+' logged · '+countedOnce(records)+' counted toward weekly meeting requirements'+hiSummary(hiTotal(records));
+ if(scope==='week')summary+=` · ${STATUS_LABEL[weekStatus(weekStart(historyDate),countedOnce(records),now)]}`;
  $('history-summary').textContent=summary;
  keyed($('history-list'),JSON.stringify([scope,records.map(r=>r.id+r.updatedAt)]),()=>records.length?records.map(recordCard):[node('p','No meetings logged for this range. Check one off in the schedule or log an outside meeting.','empty')]);
 }
@@ -454,21 +487,24 @@ function backupDue(){
 }
 
 function render(){
- const tracking=phase==='two';
+ const tracking=phase!=='one';
  const clock=new Date(),now=dallasNow(clock);
  // If the app stays open (or is resumed) past midnight, move "today" views forward.
  if(now.date!==today){if(selected===today)selected=now.date;if(historyDate===today)historyDate=now.date;today=now.date;}
 
- $('phase-indicator').textContent=tracking?'Phase Two':'Phase One';
- $('overview-phase').textContent=tracking?'PHASE TWO':'PHASE ONE';
- for(const id of ['attendance-overview','history-tab','outside-callout','attendance-tools','phase-two-key'])$(id).hidden=!tracking;
- $('phase-one-key').hidden=tracking;
+ $('phase-indicator').textContent=PHASE_LABELS[phase];
+ $('overview-phase').textContent=phase==='three'?TILLMAN:PHASE_LABELS[phase].toUpperCase();
+ for(const id of ['attendance-overview','history-tab','outside-callout','attendance-tools'])$(id).hidden=!tracking;
+ $('phase-one-key').hidden=phase!=='one';
+ $('phase-two-key').hidden=phase!=='two';
+ $('phase-three-key').hidden=$('hi-callout').hidden=phase!=='three';
+ $('outside-signout').hidden=phase!=='two';
  $('schedule-view').hidden=view!=='schedule';$('week-view').hidden=view!=='week';$('history-view').hidden=!tracking||view!=='history';
  $('intro-eyebrow').textContent=tracking?'YOUR RECOVERY, YOUR RECORD':'YOUR DAY, AT A GLANCE';
  const relative={[now.date]:'Today',[shiftDate(now.date,1)]:'Tomorrow',[shiftDate(now.date,-1)]:'Yesterday'}[selected];
  $('intro-title').textContent=view==='history'?'Your record.':view==='week'?'Weekly schedule.':relative?`${relative}’s meetings.`:`Meetings for ${fmt(selected,{weekday:'long',month:'short',day:'numeric'})}.`;
  $('intro-subtitle').textContent=tracking?'Your schedule, with a personal record of showing up.':'A little clarity for the day ahead.';
- $('settings-phase-description').textContent=tracking?`Phase Two shows Phase Two requirements and adds personal attendance tracking with a ${GOAL_WORD}-meeting weekly goal.`:'Phase One shows the original schedule and attendance requirements.';
+ $('settings-phase-description').textContent=phase==='three'?'Phase 3 (Tillman House) tracks three meetings and one H&I service activity per week, plus the Monday 8 p.m. house meeting.':tracking?`Phase Two shows Phase Two requirements and adds personal attendance tracking with a ${GOAL_WORD}-meeting weekly requirement.`:'Phase One shows the original schedule and attendance requirements.';
  for(const el of document.querySelectorAll('.goal-word'))el.textContent=GOAL_WORD;
  $('install-note').hidden=!(tracking&&isIOS&&!isStandalone());
  $('backup-reminder').hidden=!(tracking&&!blocked&&!reminderSnoozed&&backupDue());
@@ -488,7 +524,7 @@ function render(){
  $('connection').textContent=navigator.onLine?(tracking?'Saved on device':'Daily schedule'):(tracking?'Offline · saved on device':'Offline');
 }
 function setView(next){
- if(next==='history'&&phase!=='two')next='schedule';
+ if(next==='history'&&phase==='one')next='schedule';
  if(next!==view)clearStatus();
  view=next;
  for(const name of ['schedule','week','history']){if(name===next)$(name+'-tab').setAttribute('aria-current','page');else $(name+'-tab').removeAttribute('aria-current');}
@@ -508,6 +544,7 @@ $('selected-date').onchange=e=>{if(e.target.value){selected=e.target.value;rende
 $('history-date').onchange=e=>{if(e.target.value){historyDate=e.target.value;render();}};
 $('history-scope').onchange=render;
 $('add-meeting').onclick=()=>openEntry();
+$('add-hi').onclick=()=>openEntry(null,'hi');
 
 /* ---------- Files: share sheet on phones, download elsewhere ---------- */
 function download(content,name,type){const url=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
@@ -525,7 +562,7 @@ async function deliver(content,name,type,{title,text}={}){
 }
 
 /* ---------- Calendars ---------- */
-// Each feed is a static .ics file next to the app, rebuilt by tools/build-calendar.mjs.
+// Each feed is a static .ics file next to the app, rebuilt by tools/release.mjs.
 function wireCalendar({feedFile,subscribe,google,download:downloadButton,build,fileName,done,leadWithGoogle=true}){
  const feed=new URL('./'+feedFile,location.href);
  const webcal='webcal://'+feed.host+feed.pathname;
@@ -536,6 +573,8 @@ function wireCalendar({feedFile,subscribe,google,download:downloadButton,build,f
  $(downloadButton).onclick=()=>{download(build(),fileName,'text/calendar;charset=utf-8');status(done);};
 }
 wireCalendar({feedFile:'phase-one-mandatory.ics',subscribe:'calendar-subscribe',google:'calendar-google',download:'calendar-download',build:phaseOneMandatoryCalendar,fileName:'phase-one-mandatory-meetings.ics',done:'Calendar file downloaded. Open it to add the meetings to your calendar.'});
+wireCalendar({feedFile:'phase-two-mandatory.ics',subscribe:'calendar2-subscribe',google:'calendar2-google',download:'calendar2-download',build:phaseTwoMandatoryCalendar,fileName:'phase-two-required-meetings.ics',done:'Calendar file downloaded. Open it to add the meetings to your calendar.'});
+wireCalendar({feedFile:'phase-three-mandatory.ics',subscribe:'calendar3-subscribe',google:'calendar3-google',download:'calendar3-download',build:phaseThreeMandatoryCalendar,fileName:'tillman-house-meeting.ics',done:'Calendar file downloaded. Open it to add the Tillman House meeting.'});
 wireCalendar({feedFile:'weekly-checkin.ics',subscribe:'checkin-cal-subscribe',google:'checkin-cal-google',download:'checkin-cal-download',build:weeklyCheckinCalendar,fileName:'weekly-check-in-reminder.ics',done:'Calendar file downloaded. Open it and choose Add All to get the Sunday reminder.',leadWithGoogle:false});
 
 /* ---------- Sobriety date ---------- */
@@ -629,7 +668,7 @@ const CHECKIN_LABEL=c=>checkinDone(c)?'Done':c.sheet||c.addon?'Partly done':'Not
 // Shown only when the schedule is on a Saturday or Sunday; it tracks the check-in for the week being viewed.
 function renderCheckin(now){
  const weekday=dateFor(selected).getUTCDay(),card=$('checkin-card');
- card.hidden=!(weekday===0||weekday===6);
+ card.hidden=phase==='three'||!(weekday===0||weekday===6);
  if(card.hidden)return;
  const week=weekStart(selected),sunday=shiftDate(week,6),c=checkinFor(week),done=checkinDone(c);
  const past=sunday<now.date,soon=sunday===now.date||sunday===shiftDate(now.date,1);
@@ -711,7 +750,7 @@ $('copy-app-link').onclick=async()=>{
 async function backup(safety=false){
  if(blocked){let raw='';try{raw=localStorage.getItem(KEY)||'';}catch{}download(raw,`meeting-log-unreadable-${dallasNow().date}.txt`,'text/plain');return;}
  const at=new Date().toISOString();
- const content=JSON.stringify({...store,lastBackup:at},null,2);
+ const content=JSON.stringify({...store,lastBackup:at,settings:{sobrietyDate}},null,2);
  const name=`meeting-log-${safety?'before-import-':''}${dallasNow().date}.json`;
  // The safety copy runs after a file is read, when the share sheet is no longer allowed, so it always downloads.
  const result=safety?(download(content,name,'application/json'),'downloaded'):await deliver(content,name,'application/json',{title:'Meeting log backup'});
@@ -727,11 +766,18 @@ $('backup-file').onchange=async e=>{
  const file=e.target.files[0];if(!file)return;
  try{
   if(file.size>25000000)throw Error('This backup is too large (maximum 25 MB).');
-  const incoming=validateStore(JSON.parse(await file.text()));
+  const data=JSON.parse(await file.text()),incoming=validateStore(data),settings=backupSettings(data);
   if(!confirm(`Merge ${incoming.records.length} backup records? Matching IDs keep the most recently changed version. A safety backup will download first.`))return;
   await backup(true);
   if(blocked){if(!confirm('Existing saved data is unreadable. A raw safety copy was downloaded. Replace it with this validated backup?'))return;blocked=false;}
-  if(persist(mergeStores(store,incoming))){render();status('Backup merged successfully.');}
+  if(!persist(mergeStores(store,incoming)))return;
+  // Bring over the sobriety date: automatically if this device has none, otherwise only if the user agrees.
+  const backupDate=settings.sobrietyDate&&settings.sobrietyDate<=dallasNow().date?settings.sobrietyDate:null;
+  let dateNote='';
+  if(backupDate&&backupDate!==sobrietyDate&&(!sobrietyDate||confirm(`The backup’s sobriety date is ${fmt(backupDate)}. This device has ${fmt(sobrietyDate)}. Use the backup’s date?`))){
+   try{localStorage.setItem(SOBRIETY_KEY,backupDate);sobrietyDate=backupDate;delete $('sobriety-date').dataset.dirty;dateNote=' Sobriety date restored.';}catch{}
+  }
+  render();status('Backup merged successfully.'+dateNote);
  }catch(err){status(`Import failed: ${err.message}`,{sticky:true});}
  finally{e.target.value='';}
 };
@@ -741,22 +787,25 @@ function report(){
  const scope=$('history-scope').value,now=dallasNow();
  if(scope==='weeks'){
   const weeks=weekSummaries();
+  const includeHI=showHI(weeks.reduce((sum,w)=>sum+w.hi,0)),includeCheckin=phase!=='three';
+  const extraColumns=[...(includeHI?['H&I logged']:[]),...(includeCheckin?['Weekly check-in']:[])];
+  const extraValues=w=>[...(includeHI?[String(w.hi)]:[]),...(includeCheckin?[w.checkin]:[])];
   return {scope,slug:'weekly-summary',range:'Week-by-week summary (Monday–Sunday)',
-   summary:`${weeks.length} weeks · ${weeks.filter(w=>w.status==='met').length} met · ${weeks.filter(w=>w.status==='missed').length} missed · goal ${GOAL} per week`,
-   columns:['Week (Mon–Sun)','Counted meetings','Logged meetings','Status','Weekly check-in'],
-   rows:weeks.map(w=>[weekLabel(w.week),ofGoal(w.counted),String(w.logged),STATUS_LABEL[w.status],w.checkin]),
-   csv:[['Week starting','Week ending','Counted meetings','Logged meetings','Weekly goal','Status','Weekly check-in'],...weeks.map(w=>[w.week,shiftDate(w.week,6),w.counted,w.logged,GOAL,STATUS_LABEL[w.status],w.checkin])],
-   lines:weeks.map(w=>`${weekLabel(w.week)}: ${ofGoal(w.counted)} · ${STATUS_LABEL[w.status]} · check-in ${w.checkin.toLowerCase()}`)};
+   summary:`${weeks.length} weeks · ${weeks.filter(w=>w.status==='met').length} met · ${weeks.filter(w=>w.status==='missed').length} missed · ${GOAL} required per week`,
+   columns:['Week (Mon–Sun)','Counted meetings','Logged meetings','Meeting status',...extraColumns],
+   rows:weeks.map(w=>[weekLabel(w.week),ofGoal(w.counted),String(w.logged),STATUS_LABEL[w.status],...extraValues(w)]),
+   csv:[['Week starting','Week ending','Counted meetings','Logged meetings','Weekly requirement','Meeting status',...extraColumns],...weeks.map(w=>[w.week,shiftDate(w.week,6),w.counted,w.logged,GOAL,STATUS_LABEL[w.status],...extraValues(w)])],
+   lines:weeks.map(w=>`${weekLabel(w.week)}: ${ofGoal(w.counted)} · ${STATUS_LABEL[w.status]}${hiSummary(w.hi)}${includeCheckin?' · check-in '+w.checkin.toLowerCase():''}`)};
  }
- const records=historyRecords(),counted=countedOnce(records).length,week=weekStart(historyDate);
+ const records=historyRecords(),counted=countedOnce(records),week=weekStart(historyDate);
  const chronological=[...records].reverse();
  return {scope,slug:scope==='all'?'all':`week-of-${week}`,
   range:scope==='all'?'All logged attendance':`Monday ${fmt(week)} – Sunday ${fmt(shiftDate(week,6))}`,
-  summary:`${records.length} logged · ${counted} counted toward weekly goals`+(scope==='week'?` · ${ofGoal(counted)} · ${STATUS_LABEL[weekStatus(week,counted,now)]}`:''),
-  columns:['Date / time','Meeting / location','Goal','Recorded / changed'],
-  rows:chronological.map(r=>[`${fmt(r.date)} ${timeLabel(r.time)}`,[r.title,kindLabel(r),place(r),r.notes].filter(Boolean).join('\n'),countsToward(r)?'Counts':'Not counted',`Recorded: ${dallasStamp(r.createdAt)}\nChanged: ${dallasStamp(r.updatedAt)}`]),
-  csv:[['Meeting date','Start time (Dallas)','Meeting','Location','Meeting type','Counts toward goal','Notes','Recorded at','Last changed at'],...chronological.map(r=>[r.date,r.time,r.title,place(r),kindLabel(r),countsToward(r)?'Yes':'No',r.notes,r.createdAt,r.updatedAt])],
-  lines:chronological.map(r=>`${fmt(r.date,{weekday:'short',month:'short',day:'numeric'})} ${timeLabel(r.time)} — ${r.title} (${kindLabel(r)})${countsToward(r)?'':' · not counted'}`)};
+  summary:`${records.length} logged · ${counted} counted toward weekly meeting requirements`+hiSummary(hiTotal(records))+(scope==='week'?` · ${ofGoal(counted)} · ${STATUS_LABEL[weekStatus(week,counted,now)]}`:''),
+  columns:['Date / time','Meeting / location','Requirement','Recorded / changed'],
+  rows:chronological.map(r=>[`${fmt(r.date)} ${timeLabel(r.time)}`,[r.title,kindLabel(r),place(r),r.notes].filter(Boolean).join('\n'),requirementLabel(r),`Recorded: ${dallasStamp(r.createdAt)}\nChanged: ${dallasStamp(r.updatedAt)}`]),
+  csv:[['Meeting date','Start time (Dallas)','Meeting','Location','Meeting type','Counts toward requirement','Notes','Recorded at','Last changed at'],...chronological.map(r=>[r.date,r.time,r.title,place(r),kindLabel(r),isHI(r)?'H&I only':countsToward(r)?'Yes':'No',r.notes,r.createdAt,r.updatedAt])],
+  lines:chronological.map(r=>`${fmt(r.date,{weekday:'short',month:'short',day:'numeric'})} ${timeLabel(r.time)} — ${r.title} (${kindLabel(r)})${countsToward(r)||isHI(r)?'':' · not counted'}`)};
 }
 function reportNode(rep){
  const area=document.createElement('div');
@@ -793,7 +842,7 @@ window.addEventListener('online',render);window.addEventListener('offline',rende
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){render();checkForUpdates();}});
 setInterval(()=>{if(!$('entry-dialog').open&&!$('phase-dialog').open)render();},15000);
 render();
-if(phase==='two')requestPersistence();
+if(phase!=='one')requestPersistence();
 if(blocked)status('Saved data could not be read. Saving is paused to protect it. Download a safety copy using Backups, then restore a valid backup.',{sticky:true});
 
 function showUpdate(message,label,action){

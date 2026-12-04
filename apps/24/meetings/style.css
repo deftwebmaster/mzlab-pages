@@ -185,6 +185,8 @@ progress::-moz-progress-bar{background:var(--cyan)}
 .in-progress .eyebrow{color:var(--cyan)}
 .in-progress .eyebrow:before{background:var(--cyan);box-shadow:0 0 0 3px var(--cyan-soft)}
 .progress-detail{color:var(--text-2)}
+.in-progress .here-button{display:block;width:100%;margin-top:12px}
+.in-progress .here-done{margin:10px 0 0;color:var(--cyan);font-size:13px;font-weight:650}
 
 /* ---------- Date navigation: one component ---------- */
 .day-nav{gap:6px;padding:6px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card)}
